@@ -22,6 +22,8 @@ class WalletTests : public QObject
 
 private Q_SLOTS:
     void walletTests();
+    void psbtBroadcastTests_data();
+    void psbtBroadcastTests();
 };
 
 #endif // BITCOIN_QT_TEST_WALLETTESTS_H

@@ -126,8 +126,13 @@ void PSBTOperationsDialog::broadcastTransaction()
         m_client_model->node().broadcastTransaction(tx, DEFAULT_MAX_RAW_TX_FEE_RATE.GetFeePerK(), max_raw_tx_fee_rate, err_string);
 
     if (error == TransactionError::OK) {
-        showStatus(tr("Transaction broadcast successfully! Transaction ID: %1")
-            .arg(QString::fromStdString(tx->GetHash().GetHex())), StatusLevel::Info);
+        if (m_client_model->node().getNetworkActive()) {
+            showStatus(tr("Transaction broadcast successfully! Transaction ID: %1")
+                .arg(QString::fromStdString(tx->GetHash().GetHex())), StatusLevel::Info);
+        } else {
+            showStatus(tr("Transaction accepted locally, but network activity is disabled. Transaction ID: %1")
+                .arg(QString::fromStdString(tx->GetHash().GetHex())), StatusLevel::Warn);
+        }
     } else {
         showStatus(tr("Transaction broadcast failed: %1")
             .arg(QString::fromStdString(TransactionErrorString(error).translated)), StatusLevel::Error);

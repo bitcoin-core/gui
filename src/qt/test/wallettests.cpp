@@ -15,6 +15,7 @@
 #include <qt/optionsmodel.h>
 #include <qt/overviewpage.h>
 #include <qt/platformstyle.h>
+#include <qt/psbtoperationsdialog.h>
 #include <qt/qvalidatedlineedit.h>
 #include <qt/receivecoinsdialog.h>
 #include <qt/receiverequestdialog.h>
@@ -26,6 +27,7 @@
 #include <qt/walletmodel.h>
 #include <script/solver.h>
 #include <test/util/setup_common.h>
+#include <txmempool.h>
 #include <validation.h>
 #include <wallet/test/util.h>
 #include <wallet/scan.h>
@@ -458,4 +460,67 @@ void TestGUI(interfaces::Node& node)
 void WalletTests::walletTests()
 {
     TestGUI(m_node);
+}
+
+void WalletTests::psbtBroadcastTests_data()
+{
+    QTest::addColumn<bool>("network_active");
+    QTest::addColumn<bool>("excessive_fee");
+    QTest::newRow("offline") << false << false;
+    QTest::newRow("online") << true << false;
+    QTest::newRow("offline-rejected") << false << true;
+    QTest::newRow("online-rejected") << true << true;
+}
+
+void WalletTests::psbtBroadcastTests()
+{
+    QFETCH(bool, network_active);
+    QFETCH(bool, excessive_fee);
+
+    TestChain100Setup test;
+    m_node.setContext(&test.m_node);
+    m_node.setNetworkActive(network_active);
+    QCOMPARE(m_node.getNetworkActive(), network_active);
+
+    const auto& coinbase = test.m_coinbase_txns.front();
+    const CAmount fee{excessive_fee ? COIN : 1000};
+    const auto tx = test.CreateValidMempoolTransaction(coinbase, /*input_vout=*/0,
+        /*input_height=*/1, test.coinbaseKey, GetScriptForDestination(PKHash{test.coinbaseKey.GetPubKey()}),
+        coinbase->vout[0].nValue - fee, /*submit=*/false);
+    PartiallySignedTransaction psbt{tx, /*version=*/0};
+    psbt.inputs[0].non_witness_utxo = coinbase;
+    psbt.inputs[0].final_script_sig = tx.vin[0].scriptSig;
+
+    OptionsModel options_model{m_node};
+    bilingual_str error;
+    QVERIFY(options_model.Init(error));
+    ClientModel client_model{m_node, &options_model};
+    PSBTOperationsDialog dialog{nullptr, /*walletModel=*/nullptr, &client_model};
+    dialog.openWithPSBT(psbt);
+    auto* broadcast_button = dialog.findChild<QPushButton*>("broadcastTransactionButton");
+    QVERIFY(broadcast_button);
+    QVERIFY(broadcast_button->isEnabled());
+    auto* status = dialog.findChild<QLabel*>("statusBar");
+    QVERIFY(status);
+    broadcast_button->click();
+
+    const auto txid = tx.GetHash();
+    if (excessive_fee) {
+        QVERIFY(!test.m_node.mempool->exists(txid));
+        QVERIFY(status->text().startsWith("Transaction broadcast failed:"));
+    } else {
+        QVERIFY(test.m_node.mempool->exists(txid));
+        QVERIFY(test.m_node.mempool->GetUnbroadcastTxs().contains(txid));
+        const QString expected = network_active
+            ? "Transaction broadcast successfully! Transaction ID: %1"
+            : "Transaction accepted locally, but network activity is disabled. Transaction ID: %1";
+        QCOMPARE(status->text(), expected.arg(QString::fromStdString(txid.GetHex())));
+        if (!network_active) {
+            m_node.setNetworkActive(true);
+            broadcast_button->click();
+            QCOMPARE(test.m_node.mempool->size(), size_t{1});
+            QCOMPARE(status->text(), QString{"Transaction broadcast successfully! Transaction ID: %1"}
+                .arg(QString::fromStdString(txid.GetHex())));
+        }
+    }
 }
