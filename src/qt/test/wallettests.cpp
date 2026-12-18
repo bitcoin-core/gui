@@ -9,6 +9,7 @@
 #include <interfaces/node.h>
 #include <key_io.h>
 #include <policy/feerate.h>
+#include <policy/policy.h>
 #include <qt/bitcoinamountfield.h>
 #include <qt/bitcoinunits.h>
 #include <qt/clientmodel.h>
@@ -84,7 +85,7 @@ void ConfirmSend(QString* text = nullptr, QMessageBox::StandardButton confirm_ty
 
 //! Send coins to address and return txid.
 Txid SendCoins(CWallet& wallet, SendCoinsDialog& sendCoinsDialog, const CTxDestination& address, CAmount amount,
-                  QMessageBox::StandardButton confirm_type = QMessageBox::Yes)
+                  QMessageBox::StandardButton confirm_type = QMessageBox::Yes, QString* confirm_text = nullptr)
 {
     QVBoxLayout* entries = sendCoinsDialog.findChild<QVBoxLayout*>("entries");
     SendCoinsEntry* entry = qobject_cast<SendCoinsEntry*>(entries->itemAt(0)->widget());
@@ -94,7 +95,7 @@ Txid SendCoins(CWallet& wallet, SendCoinsDialog& sendCoinsDialog, const CTxDesti
     btcsignals::scoped_connection c(wallet.NotifyTransactionChanged.connect([&txid](const Txid& hash, ChangeType status) {
         if (status == CT_NEW) txid = hash;
     }));
-    ConfirmSend(/*text=*/nullptr, confirm_type);
+    ConfirmSend(confirm_text, confirm_type);
     bool invoked = QMetaObject::invokeMethod(&sendCoinsDialog, "sendButtonClicked", Q_ARG(bool, false));
     assert(invoked);
     return txid;
@@ -333,7 +334,13 @@ void TestGUI(interfaces::Node& node, const std::shared_ptr<CWallet>& wallet)
     // Send two transactions, and verify they are added to transaction list.
     TransactionTableModel* transactionTableModel = walletModel.getTransactionTableModel();
     QCOMPARE(transactionTableModel->rowCount({}), 105);
-    Txid txid1 = SendCoins(*wallet, sendCoinsDialog, PKHash(), 5 * COIN);
+    // The first one pays a fee, since the confirmation only shows the size next to a fee.
+    QString confirm_text;
+    wallet->m_fallback_fee = CFeeRate{10'000};
+    Txid txid1 = SendCoins(*wallet, sendCoinsDialog, PKHash(), 5 * COIN, QMessageBox::Yes, &confirm_text);
+    wallet->m_fallback_fee = fallback_fee;
+    const auto vsize = GetVirtualTransactionSize(*WITH_LOCK(wallet->cs_wallet, return wallet->mapWallet.at(txid1).GetTx()));
+    QVERIFY(confirm_text.contains(QString("(%1 vB)").arg(vsize)));
     Txid txid2 = SendCoins(*wallet, sendCoinsDialog, PKHash(), 10 * COIN);
     // Transaction table model updates on a QueuedConnection, so process events to ensure it's updated.
     qApp->processEvents();
