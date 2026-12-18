@@ -80,6 +80,10 @@ public:
     static QString formatWithPrivacy(Unit unit, const CAmount& amount, SeparatorStyle separators, bool privacy);
     //! Parse string to coin amount
     static bool parse(Unit unit, const QString& value, CAmount* val_out);
+    //! Format a rate in sat/kvB as a number in sat/vB, without the unit.
+    static QString formatFeeRate(CAmount sat_per_kvb);
+    //! Parse a number in sat/vB into a rate in sat/kvB.
+    static bool parseFeeRate(const QString& value, CAmount* sat_per_kvb);
     //! Gets title for amount column including current display unit if optionsModel reference available */
     static QString getAmountColumnTitle(Unit unit);
     ///@}

@@ -8,6 +8,7 @@
 #include <interfaces/chain.h>
 #include <interfaces/node.h>
 #include <key_io.h>
+#include <policy/feerate.h>
 #include <qt/bitcoinamountfield.h>
 #include <qt/bitcoinunits.h>
 #include <qt/clientmodel.h>
@@ -33,20 +34,25 @@
 #include <wallet/wallet.h>
 
 #include <QAbstractButton>
+#include <QAbstractSpinBox>
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
+#include <QComboBox>
 #include <QDialogButtonBox>
+#include <QLabel>
 #include <QListView>
 #include <QObject>
 #include <QPushButton>
+#include <QSettings>
 #include <QTextEdit>
 #include <QTimer>
 #include <QVBoxLayout>
 
 #include <chrono>
 #include <memory>
+#include <utility>
 
 using wallet::AddWallet;
 using wallet::CWallet;
@@ -139,6 +145,47 @@ void CompareBalance(WalletModel& walletModel, CAmount expected_balance, QLabel* 
     BitcoinUnit unit = walletModel.getOptionsModel()->getDisplayUnit();
     QString balanceComparison = BitcoinUnits::formatWithUnit(unit, expected_balance, false, BitcoinUnits::SeparatorStyle::ALWAYS);
     QCOMPARE(balance_label_to_check->text().trimmed(), balanceComparison);
+}
+
+// The GUI uses sat/vB while settings and coin control use sat/kvB.
+void VerifyFeeRates(WalletModel& wallet_model, const PlatformStyle* platform_style)
+{
+    QSettings settings;
+    settings.setValue("nTransactionFee", 2500);
+    {
+        SendCoinsDialog dialog{platform_style};
+        dialog.setModel(&wallet_model);
+        dialog.findChild<QPushButton*>("buttonChooseFee")->click();
+        dialog.findChild<QAbstractButton*>("radioCustomFee")->click();
+        auto* custom = dialog.findChild<BitcoinAmountField*>("customFee");
+        auto* spin = custom->findChild<QAbstractSpinBox*>();
+        QCOMPARE(spin->text(), "2.5");
+        QCOMPARE(dialog.findChild<QLabel*>("labelFeeRateUnit")->text(), "sat/vB");
+        QVERIFY(custom->findChild<QComboBox*>()->isHidden());
+        QCOMPARE(spin->accessibleName(), "Fee rate (sat/vB)");
+
+        const auto* recommended = dialog.findChild<QLabel*>("labelSmartFee");
+        auto* options = wallet_model.getOptionsModel();
+        const auto original_unit = options->getDisplayUnit();
+        for (const auto unit : BitcoinUnits::availableUnits()) {
+            options->setDisplayUnit(QVariant::fromValue(unit));
+            QCOMPARE(recommended->text(), "10 sat/vB");
+            QCOMPARE(spin->text(), "2.5");
+            QCOMPARE(custom->value(), 2500);
+        }
+        options->setDisplayUnit(QVariant::fromValue(original_unit));
+
+        spin->selectAll();
+        QTest::keyClicks(spin, "10.001");
+        QTest::keyClick(spin, Qt::Key_2); // Reject a fourth decimal place.
+        QCOMPARE(spin->text(), "10.001");
+        const auto& rate = dialog.getCoinControl()->m_feerate;
+        QVERIFY(rate.has_value());
+        QCOMPARE(rate->GetFeePerK(), 10001);
+        dialog.findChild<QPushButton*>("buttonMinimizeFee")->click();
+        QCOMPARE(dialog.findChild<QLabel*>("labelFeeMinimized")->text(), "10.001 sat/vB");
+    }
+    QCOMPARE(settings.value("nTransactionFee").toLongLong(), 10001);
 }
 
 // Verify the 'useAvailableBalance' functionality. With and without manually selected coins.
@@ -274,6 +321,11 @@ void TestGUI(interfaces::Node& node, const std::shared_ptr<CWallet>& wallet)
     walletModel.pollBalanceChanged();
     // Check balance in send dialog
     CompareBalance(walletModel, walletModel.wallet().getBalance(), sendCoinsDialog.findChild<QLabel*>("labelBalance"));
+
+    // Supply a known recommended rate while the estimator has no data.
+    const auto fallback_fee = std::exchange(wallet->m_fallback_fee, CFeeRate{10'000});
+    VerifyFeeRates(walletModel, platformStyle.get());
+    wallet->m_fallback_fee = fallback_fee;
 
     // Check 'UseAvailableBalance' functionality
     VerifyUseAvailableBalance(sendCoinsDialog, walletModel);

@@ -49,6 +49,9 @@ public:
     /** Change unit used to display amount. */
     void setDisplayUnit(BitcoinUnit new_unit);
 
+    /** Use a fixed sat/vB display. Values, minimum and step remain in sat/kvB. */
+    void setFeeRateMode();
+
     /** Make field empty and ready for new input. */
     void clear();
 

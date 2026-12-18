@@ -11,6 +11,7 @@
 
 
 static constexpr auto MAX_DIGITS_BTC = 16;
+static constexpr int FEE_RATE_DECIMALS{3}; // sat/kvB to sat/vB
 
 BitcoinUnits::BitcoinUnits(QObject *parent):
         QAbstractListModel(parent),
@@ -83,13 +84,11 @@ int BitcoinUnits::decimals(Unit unit)
     AssertUnreachable();
 }
 
-QString BitcoinUnits::format(Unit unit, const CAmount& nIn, bool fPlus, SeparatorStyle separators, bool justify)
+static QString FormatValue(qint64 coin, int num_decimals, CAmount n, bool fPlus, BitcoinUnits::SeparatorStyle separators, bool justify)
 {
+    using SeparatorStyle = BitcoinUnits::SeparatorStyle;
     // Note: not using straight sprintf here because we do NOT want
     // localized number formatting.
-    qint64 n = (qint64)nIn;
-    qint64 coin = factor(unit);
-    int num_decimals = decimals(unit);
     qint64 n_abs = (n > 0 ? n : -n);
     qint64 quotient = n_abs / coin;
     QString quotient_str = QString::number(quotient);
@@ -119,6 +118,18 @@ QString BitcoinUnits::format(Unit unit, const CAmount& nIn, bool fPlus, Separato
     }
 }
 
+QString BitcoinUnits::format(Unit unit, const CAmount& amount, bool fPlus, SeparatorStyle separators, bool justify)
+{
+    return FormatValue(factor(unit), decimals(unit), amount, fPlus, separators, justify);
+}
+
+QString BitcoinUnits::formatFeeRate(CAmount sat_per_kvb)
+{
+    QString rate = FormatValue(1000, FEE_RATE_DECIMALS, sat_per_kvb, /*fPlus=*/false, SeparatorStyle::ALWAYS, /*justify=*/false);
+    while (rate.endsWith('0')) rate.chop(1);
+    if (rate.endsWith('.')) rate.chop(1);
+    return rate;
+}
 
 // NOTE: Using formatWithUnit in an HTML context risks wrapping
 // quantities at the thousands separator. More subtly, it also results
@@ -152,15 +163,14 @@ QString BitcoinUnits::formatWithPrivacy(Unit unit, const CAmount& amount, Separa
     return value + QString(" ") + shortName(unit);
 }
 
-bool BitcoinUnits::parse(Unit unit, const QString& value, CAmount* val_out)
+static bool ParseValue(int num_decimals, const QString& value, CAmount* val_out)
 {
     if (value.isEmpty()) {
-        return false; // Refuse to parse invalid unit or empty string
+        return false;
     }
-    int num_decimals = decimals(unit);
 
     // Ignore spaces and thin spaces when parsing
-    QStringList parts = removeSpaces(value).split(".");
+    QStringList parts = BitcoinUnits::removeSpaces(value).split(".");
 
     if(parts.size() > 2)
     {
@@ -190,6 +200,16 @@ bool BitcoinUnits::parse(Unit unit, const QString& value, CAmount* val_out)
         *val_out = retvalue;
     }
     return ok;
+}
+
+bool BitcoinUnits::parse(Unit unit, const QString& value, CAmount* val_out)
+{
+    return ParseValue(decimals(unit), value, val_out);
+}
+
+bool BitcoinUnits::parseFeeRate(const QString& value, CAmount* sat_per_kvb)
+{
+    return ParseValue(FEE_RATE_DECIMALS, value, sat_per_kvb);
 }
 
 QString BitcoinUnits::getAmountColumnTitle(Unit unit)

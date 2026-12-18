@@ -17,6 +17,7 @@
 #include <QVariant>
 
 #include <cassert>
+#include <optional>
 
 /** QSpinBox that uses fixed-point numbers internally and uses our own
  * formatting/parsing functions.
@@ -59,7 +60,7 @@ public:
 
         if (valid) {
             val = qBound(m_min_amount, val, m_max_amount);
-            input = BitcoinUnits::format(currentUnit, val, false, BitcoinUnits::SeparatorStyle::ALWAYS);
+            input = format(val);
             lineEdit()->setText(input);
         }
     }
@@ -71,7 +72,7 @@ public:
 
     void setValue(const CAmount& value)
     {
-        lineEdit()->setText(BitcoinUnits::format(currentUnit, value, false, BitcoinUnits::SeparatorStyle::ALWAYS));
+        lineEdit()->setText(format(value));
         Q_EMIT valueChanged();
     }
 
@@ -94,13 +95,15 @@ public:
         setValue(val);
     }
 
-    void setDisplayUnit(BitcoinUnit unit)
+    void setDisplayUnit(std::optional<BitcoinUnit> unit)
     {
+        if (!currentUnit) return; // Fee rates always use sat/vB.
+
         bool valid = false;
         CAmount val = value(&valid);
 
         currentUnit = unit;
-        lineEdit()->setPlaceholderText(BitcoinUnits::format(currentUnit, m_min_amount, false, BitcoinUnits::SeparatorStyle::ALWAYS));
+        lineEdit()->setPlaceholderText(format(m_min_amount));
         if(valid)
             setValue(val);
         else
@@ -145,12 +148,18 @@ public:
     }
 
 private:
-    BitcoinUnit currentUnit{BitcoinUnit::BTC};
+    std::optional<BitcoinUnit> currentUnit{BitcoinUnit::BTC}; //!< No currency unit for fee rates.
     CAmount singleStep{CAmount(100000)}; // satoshis
     mutable QSize cachedMinimumSizeHint;
     bool m_allow_empty{true};
     CAmount m_min_amount{CAmount(0)};
     CAmount m_max_amount{BitcoinUnits::maxMoney()};
+
+    QString format(CAmount value) const
+    {
+        if (!currentUnit) return BitcoinUnits::formatFeeRate(value);
+        return BitcoinUnits::format(*currentUnit, value, false, BitcoinUnits::SeparatorStyle::ALWAYS);
+    }
 
     /**
      * Parse a string into a number of base monetary units and
@@ -160,7 +169,7 @@ private:
     CAmount parse(const QString &text, bool *valid_out=nullptr) const
     {
         CAmount val = 0;
-        bool valid = BitcoinUnits::parse(currentUnit, text, &val);
+        bool valid = currentUnit ? BitcoinUnits::parse(*currentUnit, text, &val) : BitcoinUnits::parseFeeRate(text, &val);
         if(valid)
         {
             if(val < 0 || val > BitcoinUnits::maxMoney())
@@ -320,6 +329,14 @@ void BitcoinAmountField::unitChanged(int idx)
 void BitcoinAmountField::setDisplayUnit(BitcoinUnit new_unit)
 {
     unit->setValue(QVariant::fromValue(new_unit));
+}
+
+void BitcoinAmountField::setFeeRateMode()
+{
+    unit->hide();
+    //: Name of the custom fee rate field for screen readers.
+    amount->setAccessibleName(tr("Fee rate (%1)").arg("sat/vB"));
+    amount->setDisplayUnit(std::nullopt);
 }
 
 void BitcoinAmountField::setSingleStep(const CAmount& step)

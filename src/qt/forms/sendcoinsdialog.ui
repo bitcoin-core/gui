@@ -821,21 +821,20 @@
                 <number>6</number>
                </property>
                <item>
-                <layout class="QHBoxLayout" name="horizontalLayoutFee13">
+                <layout class="QHBoxLayout" name="horizontalLayoutFee13" stretch="0,0,1">
                  <item>
-                  <widget class="QLabel" name="labelCustomPerKilobyte">
+                  <widget class="BitcoinAmountField" name="customFee">
                    <property name="toolTip">
-                    <string>Specify a custom fee per kB (1,000 bytes) of the transaction's virtual size.
-
-Note:  Since the fee is calculated on a per-byte basis, a fee rate of "100 satoshis per kvB" for a transaction size of 500 virtual bytes (half of 1 kvB) would ultimately yield a fee of only 50 satoshis.</string>
-                   </property>
-                   <property name="text">
-                    <string>per kilobyte</string>
+                    <string>Enter the fee rate in satoshis per virtual byte (sat/vB). For example, at 2.5 sat/vB a transaction of 200 virtual bytes costs 500 satoshis in fees.</string>
                    </property>
                   </widget>
                  </item>
                  <item>
-                  <widget class="BitcoinAmountField" name="customFee"/>
+                  <widget class="QLabel" name="labelFeeRateUnit">
+                   <property name="text">
+                    <string notr="true">sat/vB</string>
+                   </property>
+                  </widget>
                  </item>
                  <item>
                   <spacer name="horizontalSpacer_6">
