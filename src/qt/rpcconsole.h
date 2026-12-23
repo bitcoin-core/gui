@@ -21,6 +21,8 @@
 #include <QThread>
 #include <QWidget>
 
+#include <optional>
+
 class PlatformStyle;
 class RPCExecutor;
 class WalletModel;
@@ -48,8 +50,9 @@ public:
     explicit RPCConsole(interfaces::Node& node, const PlatformStyle *platformStyle, QWidget *parent);
     ~RPCConsole();
 
-    static bool RPCParseCommandLine(interfaces::Node* node, std::string& strResult, const std::string& strCommand, bool fExecute, std::string* pstrFilteredOut = nullptr, const QString& wallet_name = {});
-    static bool RPCExecuteCommandLine(interfaces::Node& node, std::string &strResult, const std::string &strCommand, std::string * const pstrFilteredOut = nullptr, const QString& wallet_name = {}) {
+    static bool RPCParseCommandLine(interfaces::Node* node, std::string& strResult, const std::string& strCommand, bool fExecute, std::string* pstrFilteredOut = nullptr, const std::optional<QString>& wallet_name = std::nullopt);
+    static bool RPCExecuteCommandLine(interfaces::Node& node, std::string& strResult, const std::string& strCommand, std::string* const pstrFilteredOut = nullptr, const std::optional<QString>& wallet_name = std::nullopt)
+    {
         return RPCParseCommandLine(&node, strResult, strCommand, true, pstrFilteredOut, wallet_name);
     }
 
