@@ -69,8 +69,8 @@ unset(warn_flags)
 add_library(bitcoinqt STATIC EXCLUDE_FROM_ALL
   bantablemodel.cpp
   bantablemodel.h
-  biometricauth.mm
-  biometricauth.h
+  $<$<PLATFORM_ID:Darwin>:biometricauth.h>
+  $<$<PLATFORM_ID:Darwin>:biometricauth.mm>
   bitcoin.cpp
   bitcoin.h
   bitcoinaddressvalidator.cpp

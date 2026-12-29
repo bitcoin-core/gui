@@ -51,6 +51,16 @@
         </spacer>
        </item>
        <item>
+        <widget class="QCheckBox" name="biometricAuth">
+         <property name="toolTip">
+          <string>Require Touch ID or macOS Password authentication to use the App</string>
+         </property>
+         <property name="text">
+          <string>Require &amp;biometric authentication to unlock the window</string>
+         </property>
+        </widget>
+       </item>
+       <item>
         <layout class="QHBoxLayout" name="horizontalLayout_Main_Prune">
          <item>
           <widget class="QCheckBox" name="prune">

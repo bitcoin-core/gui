@@ -12,10 +12,10 @@ public:
         LAContext *context = [[LAContext alloc] init];
         NSError *error = nil;
 
-        if ([context canEvaluatePolicy:LAPolicyDeviceOwnerAuthenticationWithBiometrics error:&error]) {
+        if ([context canEvaluatePolicy:LAPolicyDeviceOwnerAuthentication error:&error]) {
             QPointer<BiometricAuth> guard(q_ptr);
 
-            [context evaluatePolicy:LAPolicyDeviceOwnerAuthenticationWithBiometrics
+            [context evaluatePolicy:LAPolicyDeviceOwnerAuthentication
                     localizedReason:reason.toNSString()
                             reply:^(BOOL success, NSError *authError) {
                 // Copy what we need; do not capture this or q_ptr

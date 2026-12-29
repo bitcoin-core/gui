@@ -646,7 +646,8 @@ void BitcoinGUI::createMenuBar()
     help->addAction(aboutQtAction);
 
 #ifdef Q_OS_MACOS
-    setMenusLocked(true); //lock until authenticated
+    m_authRequired = isBiometricAuthEnabled();
+    setMenusLocked(m_authRequired);
 #endif
 }
 
@@ -737,6 +738,9 @@ void BitcoinGUI::setClientModel(ClientModel *_clientModel, interfaces::BlockAndH
         }
 
         m_mask_values_action->setChecked(_clientModel->getOptionsModel()->getOption(OptionsModel::OptionID::MaskValues).toBool());
+#ifdef Q_OS_MACOS
+        applyBiometricAuthPreference();
+#endif
     } else {
         // Shutdown requested, disable menus
         if (trayIconMenu)
@@ -950,7 +954,7 @@ void BitcoinGUI::createTrayIconMenu()
     connect(dockIconHandler, &MacDockIconHandler::dockIconClicked, [this] {
         if (m_node.shutdownRequested()) return; // nothing to show, node is shutting down.
 
-        if (m_authRequired) {
+        if (isBiometricAuthEnabled() && m_authRequired) {
             enforceBiometricLock(); // will hide again on cancel auth
             return;
         }
@@ -1366,8 +1370,35 @@ void BitcoinGUI::setMenusLocked(bool locked)
 }
 
 #ifdef Q_OS_MACOS
+bool BitcoinGUI::isBiometricAuthEnabled() const
+{
+    if (clientModel && clientModel->getOptionsModel()) {
+        return clientModel->getOptionsModel()->getBiometricAuth();
+    }
+    // OptionsModel::Init() runs before BitcoinGUI is constructed, so QSettings
+    // already contains the persisted value or the default written by Init().
+    QSettings settings;
+    return settings.value("fBiometricAuth", false).toBool();
+}
+
+void BitcoinGUI::applyBiometricAuthPreference()
+{
+    if (!isBiometricAuthEnabled()) {
+        m_authRequired = false;
+        setMenusLocked(false);
+    }
+}
+
 void BitcoinGUI::enforceBiometricLock()
 {
+    if (!isBiometricAuthEnabled()) {
+        m_authRequired = false;
+        setMenusLocked(false);
+        return;
+    }
+
+    bool finished = false;
+    
     if (m_authenticating || !m_authRequired)
         return;
 
@@ -1385,17 +1416,20 @@ void BitcoinGUI::enforceBiometricLock()
 
     QObject::connect(&auth, &BiometricAuth::authenticationSucceeded, [&]() {
         auth.biometric_authenticated = true;
+        finished = true;
         loop.quit();
     });
     QObject::connect(&auth, &BiometricAuth::authenticationFailed, [&](const QString&) {
+        finished = true;
         loop.quit();
     });
     QObject::connect(&auth, &BiometricAuth::authenticationCanceled, [&]() {
+        finished = true;
         loop.quit();
     });
 
     auth.authenticate("Authenticate to unlock Bitcoin Core App.");
-    loop.exec();
+    if (!finished) loop.exec();
 
     if (auth.biometric_authenticated) {
         m_authRequired = false;
@@ -1457,6 +1491,12 @@ void BitcoinGUI::changeEvent(QEvent *e)
 #ifdef Q_OS_MACOS
     if (e->type() == QEvent::WindowStateChange) {
         QTimer::singleShot(0, this, [this]() {
+            if (!isBiometricAuthEnabled()) {
+                m_authRequired = false;
+                setMenusLocked(false);
+                return;
+            }
+
             if (isMinimized()) {
                 m_authRequired = true;
                 setMenusLocked(true);
@@ -1496,8 +1536,13 @@ void BitcoinGUI::hideEvent(QHideEvent *event)
 {
     QMainWindow::hideEvent(event);
 #ifdef Q_OS_MACOS
-    m_authRequired = true;
-    setMenusLocked(true);
+    if (isBiometricAuthEnabled()) {
+        m_authRequired = true;
+        setMenusLocked(true);
+    } else {
+        m_authRequired = false;
+        setMenusLocked(false);
+    }
 #endif
 }
 
@@ -1507,13 +1552,23 @@ void BitcoinGUI::showEvent(QShowEvent *event)
     QMainWindow::showEvent(event);
 
 #ifdef Q_OS_MACOS
-    if (m_authRequired)
-        enforceBiometricLock();
-#endif
+    if (!isBiometricAuthEnabled()) {
+        m_authRequired = false;
+        setMenusLocked(false);
+    } else if (m_authRequired) {
+         enforceBiometricLock();
 
-    openRPCConsoleAction->setEnabled(true);
-    aboutAction->setEnabled(true);
-    optionsAction->setEnabled(true);
+    }
+ 
+    const bool ui_unlocked = !m_authRequired;
+    openRPCConsoleAction->setEnabled(ui_unlocked);
+    aboutAction->setEnabled(ui_unlocked);
+    optionsAction->setEnabled(ui_unlocked);
+#else
+     openRPCConsoleAction->setEnabled(true);
+     aboutAction->setEnabled(true);
+     optionsAction->setEnabled(true);
+#endif
 }
 
 #ifdef ENABLE_WALLET

@@ -130,6 +130,11 @@ OptionsDialog::OptionsDialog(QWidget* parent, bool enableWallet)
     ui->verticalLayout_Main->removeWidget(ui->bitcoinAtStartup);
     ui->verticalLayout_Main->removeItem(ui->horizontalSpacer_0_Main);
 #endif
+#ifndef Q_OS_MACOS
+    /* biometric authentication is macOS-only */
+    ui->biometricAuth->setVisible(false);
+    ui->verticalLayout_Main->removeWidget(ui->biometricAuth);
+#endif
 
     /* remove Wallet tab and 3rd party-URL textbox in case of -disablewallet */
     if (!enableWallet) {
@@ -279,6 +284,9 @@ void OptionsDialog::setMapper()
 {
     /* Main */
     mapper->addMapping(ui->bitcoinAtStartup, OptionsModel::StartAtStartup);
+#ifdef Q_OS_MACOS
+    mapper->addMapping(ui->biometricAuth, OptionsModel::BiometricAuth);
+#endif
     mapper->addMapping(ui->threadsScriptVerif, OptionsModel::ThreadsScriptVerif);
     mapper->addMapping(ui->databaseCache, OptionsModel::DatabaseCache);
     mapper->addMapping(ui->prune, OptionsModel::Prune);

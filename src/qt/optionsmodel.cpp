@@ -256,6 +256,11 @@ bool OptionsModel::Init(bilingual_str& error)
 
     m_mask_values = settings.value("mask_values", false).toBool();
 
+    if (!settings.contains("fBiometricAuth")) {
+        settings.setValue("fBiometricAuth", false);
+    }
+    m_biometric_auth = settings.value("fBiometricAuth", false).toBool();
+
     return true;
 }
 
@@ -478,6 +483,8 @@ QVariant OptionsModel::getOption(OptionID option, const std::string& suffix) con
         return SettingToBool(setting()).value_or(false);
     case MaskValues:
         return m_mask_values;
+    case BiometricAuth:
+        return m_biometric_auth;
     default:
         return QVariant();
     }
@@ -685,6 +692,10 @@ bool OptionsModel::setOption(OptionID option, const QVariant& value, const std::
     case MaskValues:
         m_mask_values = value.toBool();
         settings.setValue("mask_values", m_mask_values);
+        break;
+    case BiometricAuth:
+        m_biometric_auth = value.toBool();
+        settings.setValue("fBiometricAuth", m_biometric_auth);
         break;
     default:
         break;

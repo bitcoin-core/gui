@@ -188,6 +188,8 @@ private:
     bool m_authRequired = true;   // start locked
     void enforceBiometricLock();
     void setMenusLocked(bool locked);
+    bool isBiometricAuthEnabled() const;
+    void applyBiometricAuthPreference();
 #endif
 
     /** Keep track of previous number of blocks, to detect progress */

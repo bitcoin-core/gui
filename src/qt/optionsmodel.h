@@ -75,6 +75,7 @@ public:
         Server,                 // bool
         EnablePSBTControls,     // bool
         MaskValues,             // bool
+        BiometricAuth,          // bool
         OptionIDRowCount,
     };
 
@@ -107,6 +108,7 @@ public:
     bool getCoinControlFeatures() const { return fCoinControlFeatures; }
     bool getSubFeeFromAmount() const { return m_sub_fee_from_amount; }
     bool getEnablePSBTControls() const { return m_enable_psbt_controls; }
+    bool getBiometricAuth() const { return m_biometric_auth; }
     const QString& getOverriddenByCommandLine() { return strOverriddenByCommandLine; }
 
     /** Whether -signer was set or not */
@@ -135,6 +137,7 @@ private:
     bool m_sub_fee_from_amount;
     bool m_enable_psbt_controls;
     bool m_mask_values;
+    bool m_biometric_auth;
 
     /* settings that were overridden by command-line */
     QString strOverriddenByCommandLine;
