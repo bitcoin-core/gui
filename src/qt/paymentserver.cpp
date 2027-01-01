@@ -241,11 +241,17 @@ void PaymentServer::handleURIOrFile(const QString& s)
 void PaymentServer::handleURIConnection()
 {
     QLocalSocket *clientConnection = uriServer->nextPendingConnection();
-
-    while (clientConnection->bytesAvailable() < (int)sizeof(quint32))
-        clientConnection->waitForReadyRead();
+    if (!clientConnection) return;
 
     connect(clientConnection, &QLocalSocket::disconnected, clientConnection, &QLocalSocket::deleteLater);
+
+    while (clientConnection->bytesAvailable() < (int)sizeof(quint32)) {
+        if (!clientConnection->waitForReadyRead(5000)) {
+            clientConnection->abort();
+            clientConnection->deleteLater();
+            return;
+        }
+    }
 
     QDataStream in(clientConnection);
     in.setVersion(QDataStream::Qt_4_0);
